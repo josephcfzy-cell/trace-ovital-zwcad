@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.DS_Store
+/work/
+*.dxf
+*.dwg
+*.bak
+*.dwl
+*.dwl2
+*.tif
+*.tiff
+*.tfw
