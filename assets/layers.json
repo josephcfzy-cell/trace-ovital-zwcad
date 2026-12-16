@@ -1,0 +1,19 @@
+{
+  "scale": 2000,
+  "profile": "1∶2000 影像判读工作层，非国家统一层名或强制线宽",
+  "layers": {
+    "house": ["JMD_房屋", true, 7, 30, "CONTINUOUS"],
+    "structure": ["JMD_其他构筑物", true, 8, 20, "CONTINUOUS"],
+    "road": ["DL_道路边线", false, 2, 20, "CONTINUOUS"],
+    "street": ["DL_街道边线", false, 30, 20, "CONTINUOUS"],
+    "path": ["DL_小路单线", false, 32, 15, "CONTINUOUS"],
+    "river": ["SX_河流水涯线", false, 5, 18, "CONTINUOUS"],
+    "canal": ["SX_沟渠岸线", false, 4, 15, "CONTINUOUS"],
+    "stream": ["SX_单线水系", false, 151, 15, "CONTINUOUS"],
+    "pond": ["SX_堰塘", true, 140, 18, "CONTINUOUS"],
+    "forest": ["ZB_林地", true, 3, 15, "OV_BOUNDARY"],
+    "dry": ["ZB_旱地", true, 42, 15, "OV_BOUNDARY"],
+    "paddy": ["ZB_水田", true, 94, 15, "OV_BOUNDARY"],
+    "review": ["QC_待核实", null, 6, 18, "CONTINUOUS"]
+  }
+}
