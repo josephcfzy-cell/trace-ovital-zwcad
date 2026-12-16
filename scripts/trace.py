@@ -7,7 +7,7 @@ import math
 from collections import Counter
 from pathlib import Path
 import ezdxf
-from ezdxf import units
+import land_symbols as land
 from ezdxf.math import Vec2, is_point_in_polygon_2d
 from ezdxf.lldxf.const import VALID_DXF_LINEWEIGHTS
 from PIL import Image, ImageDraw
@@ -175,24 +175,20 @@ def settings(doc,cfg,source,notes):
     require(type(cfg['scale']) is int and cfg['scale']>0, "比例尺分母错误")
     names = set()
     for name,pattern in cfg.get("patterns",{}).items():
-        require(name.upper()!="OV_BOUNDARY" and len(pattern)>1 and sum(map(abs,pattern))>0,
+        require(len(pattern)>1 and sum(map(abs,pattern))>0,
                 "需使用独立线型名和有效的 DXF 虚实段")
         doc.linetypes.add(name,pattern=[sum(map(abs,pattern)),*pattern])
     for k,(name,closed,color,weight,lt) in cfg["layers"].items():
         require(name.casefold() not in names and name not in doc.layers, "图层重名 "+name)
         names.add(name.casefold())
         require(type(color) is int and 1<=color<=255 and weight in VALID_DXF_LINEWEIGHTS, "无效颜色或线宽")
-        if lt=="OV_BOUNDARY" and lt not in doc.linetypes:
-            try:
-                step = cfg["scale"]/1000 * units.conversion_factor(6,doc.units)
-            except (ValueError,TypeError,ZeroDivisionError,IndexError):
-                step = 0
-            if step:
-                doc.linetypes.add(lt,pattern=[step,0.,-step],description="Draft boundary dots")
-            else:
-                notes.append("单位未知，工作地类界暂用连续线")
-        if lt=="OV_BOUNDARY" and lt not in doc.linetypes:
-            lt="CONTINUOUS"
+        if k in land.NAMES:
+            require(closed is None, "地类须使用符号配置，请升级图层表 "+k)
+            if land.NAMES[k] in source.blocks:
+                notes.append(land.NAMES[k]+" 与原图图块重名，导入前核查图块定义")
+        elif k in cfg.get("global_width",{}):
+            w=cfg["global_width"][k]
+            require(type(w) in (int,float) and math.isfinite(w) and w>=0, "无效全局宽度")
         require(lt in doc.linetypes,"未定义线型 "+lt)
         doc.layers.add(name,color=color,linetype=lt,lineweight=weight,plot=k!="review")
         if name in source.layers:
@@ -210,7 +206,7 @@ def feature(f,info,layers):
     require(type(review) is bool,"review 应为布尔值")
     review=review or kind=="review"
     require(not review or str(f.get("note") or "").strip(), "待核项必须说明原因")
-    closed=layers[kind][1]
+    closed=True if kind in land.NAMES else layers[kind][1]
     if closed is None:
         closed=f.get("closed")
     require(type(closed) is bool and f.get("closed",closed) is closed,"开闭属性不符")
@@ -244,6 +240,13 @@ def build(a):
     records,lookup,areas,issues,previews=[],{},[],[],[]
     ids=set()
     maxerr=0.
+    land_counts={}
+    excluded_keys={}
+    scale=None
+    widths=cfg.get("global_width",{})
+    require({"road","street","house","pond","river","stream","canal"} <= widths.keys(),
+            "请使用包含 global_width 的新版图层配置")
+    spacing=cfg.get("symbol_spacing_mm",10)
     for folder in a.jobs:
         data=read(folder/"trace.json")
         info=read(folder/"map.json")
@@ -269,17 +272,46 @@ def build(a):
             require(sig not in lookup, f"{fid} 与 {lookup.get(sig)} 重复")
             lookup[sig]=fid
             kind=f['kind']
-            group={"forest":"land","paddy":"land","dry":"land","house":"building","pond":"land"}.get(kind)
+            is_land=kind in land.NAMES
+            group="land" if is_land or kind=="pond" else "building" if kind=="house" else None
             if closed and group and not review:
                 areas.append((group,fid,world))
-            ent=doc.modelspace().add_lwpolyline(world,format="xy",close=closed,dxfattribs={"layer":layer})
+            if is_land:
+                holes=[]
+                for ring in f.get("exclude",[]):
+                    hole,_,_,_=feature(dict(f, points=ring),info,cfg["layers"])
+                    holes.append([tuple(o+m@pt) for pt in hole])
+                excluded_keys[fid]={key(ring,True) for ring in holes}
+                if scale is None:
+                    scale=land.symbol_scale(cfg,int(source.units))
+                positions=land.centers(kind,world,holes,scale,spacing)
+                land_counts[fid]=len(positions)
+                if not positions:
+                    issues.append(dict(image=info["handle"],item=dict(id=fid,kind=kind,
+                        location=p[0],reason="未找到能容纳完整符号的位置，请复核地块或排除区")))
+                    continue
+                block=land.define_block(doc,kind)
+                for idx,xy in enumerate(positions,1):
+                    ent=doc.modelspace().add_blockref(block,xy,dxfattribs={
+                        "layer":layer,"xscale":scale,"yscale":scale,"zscale":scale})
+                    records.append([fid,info["handle"],ent.dxf.handle,kind,layer,"","","","",
+                                    *xy,"待核" if review else "影像判读",f.get("note",""),
+                                    "INSERT","",block,idx])
+                    pixel=tuple(inv@(np.asarray(xy)-o))
+                    traces.append((ent.dxf.handle,[pixel],None,review,kind,layer))
+                continue
+            require(not f.get("exclude"),"exclude 仅用于地类符号")
+            attrs={"layer":layer,"const_width":widths.get(kind,0.)}
+            if review and kind in widths:
+                attrs["color"]=cfg["layers"][kind][2]
+            ent=doc.modelspace().add_lwpolyline(world,format="xy",close=closed,dxfattribs=attrs)
             length=sum(math.dist(x,y) for x,y in pairs(world,closed))
             area=abs(sum(cross(world[0],x,y) for x,y in pairs(world,True)))/2 if closed else ""
             records.append([fid,info["handle"],ent.dxf.handle,kind,layer,int(closed),len(p),length,area,
-                            *world[0],"待核" if review else "影像判读",f.get('note','')])
-            traces.append((ent.dxf.handle,p,closed,review))
+                            *world[0],"待核" if review else "影像判读",f.get('note',''),"LWPOLYLINE",attrs["const_width"],"",""])
+            traces.append((ent.dxf.handle,p,closed,review,kind,layer))
         previews.append((folder,info,o,inv,traces))
-    require(records,"没有可绘要素，先完成影像判读")
+    require(records or land_counts,"没有可绘要素，先完成影像判读")
     boxes=sorted([(min(x for x,y in p),max(x for x,y in p),min(y for x,y in p),max(y for x,y in p),g,i,p)
                   for g,i,p in areas])
     for n,(_,xmax,ymin,ymax,g,i,p) in enumerate(boxes):
@@ -287,16 +319,24 @@ def build(a):
             x,_,y,z,k,t,q=boxes[j]
             if x>=xmax:
                 break
-            if g==k and y<ymax and z>ymin and overlap(p,q):
+            if g!=k or y>=ymax or z<=ymin:
+                continue
+            if ((excluded_keys.get(i) and key(q,True) in excluded_keys[i]) or
+                    (excluded_keys.get(t) and key(p,True) in excluded_keys[t])):
+                continue
+            if overlap(p,q):
                 notes.append(f"检查面重叠 {i} / {t}")
     out=fresh(a.out)
     filename=out/"trace_1to{}.dxf".format(cfg['scale'])
     from ezdxf import zoom
     from ezdxf import bbox
-    limits=bbox.extents(doc.modelspace())
-    doc.modelspace().dxf.extmin = limits.extmin
-    doc.modelspace().dxf.extmax = limits.extmax
-    zoom.extents(doc.modelspace(),factor=1.05)
+    if records:
+        limits=bbox.extents(doc.modelspace())
+        doc.modelspace().dxf.extmin = limits.extmin
+        doc.modelspace().dxf.extmax = limits.extmax
+        zoom.extents(doc.modelspace(),factor=1.05)
+    else:
+        notes.append("未生成可放置的实体，详见待核清单")
     doc.saveas(filename)
     check=ezdxf.readfile(filename)
     audit=check.audit()
@@ -304,8 +344,23 @@ def build(a):
             and check.units==source.units,"DXF 回读校验失败")
     for folder,info,o,inv,traces in previews:
         shapes=[]
-        for handle,p,closed,rev in traces:
+        for handle,p,closed,rev,kind,layer in traces:
             e=check.entitydb[handle]
+            require(e.dxf.layer==layer,"回读图层不一致")
+            if kind in land.NAMES:
+                require(e.dxftype()=="INSERT" and e.dxf.name==land.NAMES[kind]
+                        and e.dxf.xscale==e.dxf.yscale==scale,"地类符号回读不一致")
+                def pixel(pt):
+                    return tuple(inv@(np.array([pt.x,pt.y])-o))
+                maxerr=max(maxerr,math.dist(pixel(e.dxf.insert),p[0]))
+                for stroke in land.preview_paths(e):
+                    shapes.append(([pixel(pt) for pt in stroke],rev))
+                continue
+            require(e.dxftype()=="LWPOLYLINE" and e.dxf.const_width==widths.get(kind,0.),
+                    "多段线全局宽度回读不一致")
+            if kind in widths:
+                aci=check.layers.get(layer).dxf.color if e.dxf.color==256 else e.dxf.color
+                require(aci==cfg["layers"][kind][2],"多段线颜色回读不一致")
             coords=[tuple(inv@(np.asarray(pt)-o)) for pt in e.get_points("xy")]
             require(e.closed==closed and len(coords)==len(p),"多段线回读不一致")
             maxerr=max(maxerr,max(math.dist(x,y) for x,y in zip(coords,p)))
@@ -328,17 +383,21 @@ def build(a):
     require(maxerr<1e-4, "坐标往返数值误差过大")
     with (out/"清单.csv").open("w",encoding="utf-8-sig",newline="") as file:
         w=csv.writer(file)
-        w.writerow("编号 影像句柄 实体句柄 类别 图层 闭合 顶点数 长度_图形单位 面积_平方图形单位 首点X 首点Y 状态 说明".split())
+        w.writerow("编号 影像句柄 实体句柄 类别 图层 闭合 顶点数 长度_图形单位 面积_平方图形单位 首点或插入X 首点或插入Y 状态 说明 实体类型 全局宽度_图形单位 符号块 地块内序号".split())
         w.writerows([safe(x) for x in row] for row in records)
     with (out/"图层.csv").open("w",encoding="utf-8-sig",newline="") as file:
         w=csv.writer(file)
-        w.writerow(["类别","图层","闭合","颜色ACI","线宽mm","线型","可打印","实体数"])
+        w.writerow(["类别","图层","闭合","颜色ACI","线宽mm","线型","可打印","实体数","实体类型","全局宽度_图形单位","符号块"])
         counts=Counter(r[4] for r in records)
         for k,(name,closed,*_) in cfg["layers"].items():
             l=check.layers.get(name).dxf
-            w.writerow([safe(k),safe(name),closed,l.color,l.lineweight/100,safe(l.linetype),l.plot,counts[name]])
+            w.writerow([safe(k),safe(name),closed,l.color,l.lineweight/100,safe(l.linetype),l.plot,counts[name],
+                        "INSERT" if k in land.NAMES else "混合" if k=="review" else "LWPOLYLINE",
+                        "" if k in land.NAMES or k=="review" else widths.get(k,0.),land.NAMES.get(k,"")])
     qa=dict(scale=cfg["scale"],profile=cfg["profile"],units=int(check.units),
-            counts=Counter(r[4] for r in records),review=[r[0] for r in records if r[-2]=="待核"],
+            counts=Counter(r[4] for r in records),review=sorted({r[0] for r in records if r[11]=="待核"}),
+            global_width=widths,symbol_counts=land_counts,symbol_spacing_mm=spacing,
+            symbol_spacing_units=spacing*scale if scale is not None else None,
             unresolved=issues,warnings=list(dict.fromkeys(notes)),roundtrip_max_px=maxerr,
             status="影像判读草图。往返值仅反映数值转换，不代表实测精度。")
     save(out/"QA.json",qa)

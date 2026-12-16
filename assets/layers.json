@@ -1,19 +1,25 @@
 {
   "scale": 2000,
-  "profile": "1∶2000 影像判读工作层，非国家统一层名或强制线宽",
+  "profile": "1∶2000 影像判读工作层，地类仅布符号",
+  "global_width": {
+    "house": 0, "road": 0.4, "street": 0.4,
+    "river": 0, "canal": 0, "stream": 0, "pond": 0
+  },
+  "symbol_spacing_mm": 10,
   "layers": {
-    "house": ["JMD_房屋", true, 7, 30, "CONTINUOUS"],
+    "house": ["JMD_房屋", true, 6, 30, "CONTINUOUS"],
     "structure": ["JMD_其他构筑物", true, 8, 20, "CONTINUOUS"],
-    "road": ["DL_道路边线", false, 2, 20, "CONTINUOUS"],
-    "street": ["DL_街道边线", false, 30, 20, "CONTINUOUS"],
+    "road": ["DL_道路边线", false, 4, 20, "CONTINUOUS"],
+    "street": ["DL_街道边线", false, 4, 20, "CONTINUOUS"],
     "path": ["DL_小路单线", false, 32, 15, "CONTINUOUS"],
     "river": ["SX_河流水涯线", false, 5, 18, "CONTINUOUS"],
-    "canal": ["SX_沟渠岸线", false, 4, 15, "CONTINUOUS"],
-    "stream": ["SX_单线水系", false, 151, 15, "CONTINUOUS"],
-    "pond": ["SX_堰塘", true, 140, 18, "CONTINUOUS"],
-    "forest": ["ZB_林地", true, 3, 15, "OV_BOUNDARY"],
-    "dry": ["ZB_旱地", true, 42, 15, "OV_BOUNDARY"],
-    "paddy": ["ZB_水田", true, 94, 15, "OV_BOUNDARY"],
+    "canal": ["SX_沟渠岸线", false, 5, 15, "CONTINUOUS"],
+    "stream": ["SX_单线水系", false, 5, 15, "CONTINUOUS"],
+    "pond": ["SX_堰塘", true, 5, 18, "CONTINUOUS"],
+    "vegetable": ["ZB_菜地", null, 3, 15, "CONTINUOUS"],
+    "forest": ["ZB_林地", null, 3, 15, "CONTINUOUS"],
+    "dry": ["ZB_旱地", null, 42, 15, "CONTINUOUS"],
+    "paddy": ["ZB_水田", null, 94, 15, "CONTINUOUS"],
     "review": ["QC_待核实", null, 6, 18, "CONTINUOUS"]
   }
 }

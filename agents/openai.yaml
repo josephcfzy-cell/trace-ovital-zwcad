@@ -1,7 +1,7 @@
 interface:
   display_name: 奥维影像勾绘与中望 CAD 分层
-  short_description: 沿奥维底图识别地物，按原坐标生成中望 CAD 分层多段线和复核清单
-  default_prompt: 请用 $trace-ovital-zwcad 按奥维底图原坐标勾绘地物，按项目地形图要求分层输出 DXF 并列出待核项。
+  short_description: 沿奥维底图识别地物，按原坐标生成中望 CAD 分层多段线、地类符号和复核清单
+  default_prompt: 请用 $trace-ovital-zwcad 按奥维底图原坐标勾绘地物，按指定色号和全局宽度绘制多段线，四类地块只布符号，分层输出 DXF 并列出待核项。
   icon_small: assets/icon.svg
   icon_large: assets/icon.svg
 policy:
