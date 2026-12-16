@@ -291,9 +291,12 @@ def build(a):
                         location=p[0],reason="未找到能容纳完整符号的位置，请复核地块或排除区")))
                     continue
                 block=land.define_block(doc,kind)
+                attrs=dict(layer=layer,xscale=scale,yscale=scale,zscale=scale)
+                if review:
+                    # Preserve the land symbol style on the shared non-plotting QC layer.
+                    attrs["color"],attrs["lineweight"]=cfg["layers"][kind][2:4]
                 for idx,xy in enumerate(positions,1):
-                    ent=doc.modelspace().add_blockref(block,xy,dxfattribs={
-                        "layer":layer,"xscale":scale,"yscale":scale,"zscale":scale})
+                    ent=doc.modelspace().add_blockref(block,xy,dxfattribs=attrs)
                     records.append([fid,info["handle"],ent.dxf.handle,kind,layer,"","","","",
                                     *xy,"待核" if review else "影像判读",f.get("note",""),
                                     "INSERT","",block,idx])
@@ -350,6 +353,10 @@ def build(a):
             if kind in land.NAMES:
                 require(e.dxftype()=="INSERT" and e.dxf.name==land.NAMES[kind]
                         and e.dxf.xscale==e.dxf.yscale==scale,"地类符号回读不一致")
+                style=check.layers.get(layer).dxf
+                aci=style.color if e.dxf.color==256 else e.dxf.color
+                weight=style.lineweight if e.dxf.lineweight==-1 else e.dxf.lineweight
+                require([aci,weight]==cfg["layers"][kind][2:4],"地类符号色号或线宽回读不一致")
                 def pixel(pt):
                     return tuple(inv@(np.array([pt.x,pt.y])-o))
                 maxerr=max(maxerr,math.dist(pixel(e.dxf.insert),p[0]))

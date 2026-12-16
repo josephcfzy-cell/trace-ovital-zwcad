@@ -112,6 +112,11 @@ class TraceTest(unittest.TestCase):
         for kind, name in names.items():
             refs = [e for e in doc.modelspace() if e.dxf.layer=="ZB_"+name]
             self.assertGreaterEqual(len(refs), 2)
+            style = doc.layers.get("ZB_"+name).dxf
+            self.assertEqual((style.color, style.lineweight), (3, 0))
+            self.assertTrue(all((e.dxf.color, e.dxf.lineweight) == (256, -1) for e in refs))
+            self.assertTrue(all((e.dxf.color, e.dxf.lineweight) == (0, -2)
+                                for e in doc.blocks.get("OV_ZB_"+name)))
             self.assertEqual(len(refs), qa["symbol_counts"][kind])
             self.assertTrue(all(e.dxf.name=="OV_ZB_"+name for e in refs))
             self.assertTrue(all(e.dxftype() in ("LINE","CIRCLE") for e in doc.blocks.get("OV_ZB_"+name)))
@@ -138,6 +143,7 @@ class TraceTest(unittest.TestCase):
         for e in doc.modelspace():
             self.assertEqual(e.dxftype(), "INSERT")
             self.assertEqual(e.dxf.layer, "QC_待核实")
+            self.assertEqual((e.dxf.color, e.dxf.lineweight), (3, 0))
             dx, dy, _ = e.dxf.insert - self.corners[0]
             x = (dx*math.cos(angle)+dy*math.sin(angle))/.25
             y = (dx*math.sin(angle)-dy*math.cos(angle))/.30

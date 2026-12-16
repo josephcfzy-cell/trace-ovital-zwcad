@@ -16,10 +16,10 @@
     "canal": ["SX_沟渠岸线", false, 5, 15, "CONTINUOUS"],
     "stream": ["SX_单线水系", false, 5, 15, "CONTINUOUS"],
     "pond": ["SX_堰塘", true, 5, 18, "CONTINUOUS"],
-    "vegetable": ["ZB_菜地", null, 3, 15, "CONTINUOUS"],
-    "forest": ["ZB_林地", null, 3, 15, "CONTINUOUS"],
-    "dry": ["ZB_旱地", null, 42, 15, "CONTINUOUS"],
-    "paddy": ["ZB_水田", null, 94, 15, "CONTINUOUS"],
+    "vegetable": ["ZB_菜地", null, 3, 0, "CONTINUOUS"],
+    "forest": ["ZB_林地", null, 3, 0, "CONTINUOUS"],
+    "dry": ["ZB_旱地", null, 3, 0, "CONTINUOUS"],
+    "paddy": ["ZB_水田", null, 3, 0, "CONTINUOUS"],
     "review": ["QC_待核实", null, 6, 18, "CONTINUOUS"]
   }
 }
